@@ -139,6 +139,20 @@ input[type=color]{width:36px;height:30px;padding:0;border:1px solid var(--bd);bo
       <div class="row"><img id="slogo" alt="" hidden><button id="slpick">เลือกรูปโลโก้</button><button id="slx">เอาออก</button></div>
       <input id="slfile" type="file" accept="image/*" hidden>
     </div>
+    <div class="fld">
+      <label class="row"><input type="checkbox" id="spon"> หน้า splash ตอนเปิดหนังสือ</label>
+      <div id="spbox" class="fld" hidden>
+        <input id="sptitle" type="text" placeholder="หัวข้อใหญ่" maxlength="80">
+        <input id="spsub" type="text" placeholder="ข้อความรอง" maxlength="120">
+        <input id="spnote" type="text" placeholder="ข้อความเล็กท้ายจอ (เช่น ชื่อบริษัท)" maxlength="120">
+        <div class="row">สีพื้น <input id="spbg" type="color" value="#fdfdfb" aria-label="สีพื้น splash">
+          ระยะเวลา <select id="spms"><option value="2000">2 วินาที</option><option value="3000">3 วินาที</option><option value="5000">5 วินาที</option><option value="8000">8 วินาที</option></select></div>
+        <div class="row" id="splist"></div>
+        <div class="row"><button id="spadd">+ เพิ่มโลโก้ (สูงสุด 4)</button><button id="sppre">ดูตัวอย่าง</button></div>
+        <input id="spfile" type="file" accept="image/*" multiple hidden>
+        <span class="ohint">คลิก/แตะหรือกด Enter เพื่อข้ามได้</span>
+      </div>
+    </div>
     <p class="ohint">ค่าเหล่านี้จะถูกบันทึกไปกับไฟล์ที่ส่งออกด้วย</p>
   </div>
 </div>
@@ -243,6 +257,42 @@ document.title = B.title; $('t').textContent = B.title;
 if (B.logo) { $('logo').src = B.logo; $('logo').hidden = false; }
 if (B.bg) { $('stage').style.background = B.bg; $('zoom').style.background = B.bg; }
 if (T.some(Boolean)) $('seb').hidden = false;
+function showSplash(c, done){
+  if (!document.getElementById('spl-css')) {
+    const st = document.createElement('style'); st.id = 'spl-css';
+    st.textContent = '.spl{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;cursor:pointer;opacity:1;transition:opacity .6s ease;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}'
+      + '.spl.out{opacity:0;pointer-events:none}'
+      + '.spl-logos{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:center;max-width:92%}'
+      + '.spl-logos img{max-height:clamp(48px,14vh,110px);max-width:min(40vw,260px);width:auto;object-fit:contain}'
+      + '.spl h2{margin:0;font-size:clamp(22px,5vw,40px);font-weight:600;letter-spacing:.02em}'
+      + '.spl p{margin:0;opacity:.75;font-size:clamp(14px,2.4vw,18px)}'
+      + '.spl .spl-note{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:12px;opacity:.55}'
+      + '.spl .spl-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:currentColor;opacity:.45;transform-origin:0 50%;transform:scaleX(0)}'
+      + '.spl>*:not(.spl-bar){animation:splin .8s ease backwards}'
+      + '@keyframes splin{from{opacity:0;transform:translateY(8px)}}'
+      + '@media (prefers-reduced-motion:reduce){.spl>*{animation:none!important}.spl{transition:none}}';
+    document.head.appendChild(st);
+  }
+  const bg = /^#[0-9a-f]{6}$/i.test(c.bg || '') ? c.bg : '#fdfdfb';
+  const v = parseInt(bg.slice(1), 16), lum = (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+  const d = document.createElement('div'); d.className = 'spl'; d.style.background = bg; d.style.color = lum > 0.55 ? '#231f20' : '#f5f2ec';
+  d.setAttribute('role', 'status');
+  const add = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt) n.textContent = txt; d.appendChild(n); return n; };
+  if (c.logos && c.logos.length) { const row = add('div', 'spl-logos'); c.logos.forEach(u => { const im = new Image(); im.alt = ''; im.src = u; row.appendChild(im); }); }
+  if (c.title) add('h2', '', c.title);
+  if (c.sub) add('p', '', c.sub);
+  if (c.note) add('p', 'spl-note', c.note);
+  const bar = add('i', 'spl-bar');
+  document.body.appendChild(d);
+  const ms = Math.max(800, +c.ms || 3000);
+  let fin = false, t = 0;
+  const key = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } };
+  const end = () => { if (fin) return; fin = true; clearTimeout(t); removeEventListener('keydown', key, true); d.classList.add('out'); setTimeout(() => { d.remove(); if (done) done(); }, 650); };
+  addEventListener('keydown', key, true); d.addEventListener('click', end);
+  void d.offsetWidth; bar.style.transition = 'transform ' + ms + 'ms linear'; bar.style.transform = 'scaleX(1)';
+  t = setTimeout(end, ms);
+}
+if (B.splash) showSplash(B.splash);
 
 function fit(){
   const st = $('stage'), aw = st.clientWidth - 24, ah = st.clientHeight - 24;
@@ -414,7 +464,44 @@ const toBlobP = (c, t, q) => new Promise(r => c.toBlob(r, t, q));
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 let pages = [], book = [], flip = null, imgs = [], state = [], chain = Promise.resolve();
 let done = 0, cur = 0, gen = 0, R = 0.707, uid = 0, idxP = Promise.resolve(), idxDone = true, busy = false, dragI = -1;
-let S = { title: '', bg: '', logo: '' };
+const newS = () => ({ title: '', bg: '', logo: '', sp: { on: false, title: '', sub: '', note: '', bg: '', ms: 3000, logos: [] } });
+let S = newS();
+function showSplash(c, done){
+  if (!document.getElementById('spl-css')) {
+    const st = document.createElement('style'); st.id = 'spl-css';
+    st.textContent = '.spl{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;cursor:pointer;opacity:1;transition:opacity .6s ease;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}'
+      + '.spl.out{opacity:0;pointer-events:none}'
+      + '.spl-logos{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:center;max-width:92%}'
+      + '.spl-logos img{max-height:clamp(48px,14vh,110px);max-width:min(40vw,260px);width:auto;object-fit:contain}'
+      + '.spl h2{margin:0;font-size:clamp(22px,5vw,40px);font-weight:600;letter-spacing:.02em}'
+      + '.spl p{margin:0;opacity:.75;font-size:clamp(14px,2.4vw,18px)}'
+      + '.spl .spl-note{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:12px;opacity:.55}'
+      + '.spl .spl-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:currentColor;opacity:.45;transform-origin:0 50%;transform:scaleX(0)}'
+      + '.spl>*:not(.spl-bar){animation:splin .8s ease backwards}'
+      + '@keyframes splin{from{opacity:0;transform:translateY(8px)}}'
+      + '@media (prefers-reduced-motion:reduce){.spl>*{animation:none!important}.spl{transition:none}}';
+    document.head.appendChild(st);
+  }
+  const bg = /^#[0-9a-f]{6}$/i.test(c.bg || '') ? c.bg : '#fdfdfb';
+  const v = parseInt(bg.slice(1), 16), lum = (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+  const d = document.createElement('div'); d.className = 'spl'; d.style.background = bg; d.style.color = lum > 0.55 ? '#231f20' : '#f5f2ec';
+  d.setAttribute('role', 'status');
+  const add = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt) n.textContent = txt; d.appendChild(n); return n; };
+  if (c.logos && c.logos.length) { const row = add('div', 'spl-logos'); c.logos.forEach(u => { const im = new Image(); im.alt = ''; im.src = u; row.appendChild(im); }); }
+  if (c.title) add('h2', '', c.title);
+  if (c.sub) add('p', '', c.sub);
+  if (c.note) add('p', 'spl-note', c.note);
+  const bar = add('i', 'spl-bar');
+  document.body.appendChild(d);
+  const ms = Math.max(800, +c.ms || 3000);
+  let fin = false, t = 0;
+  const key = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } };
+  const end = () => { if (fin) return; fin = true; clearTimeout(t); removeEventListener('keydown', key, true); d.classList.add('out'); setTimeout(() => { d.remove(); if (done) done(); }, 650); };
+  addEventListener('keydown', key, true); d.addEventListener('click', end);
+  void d.offsetWidth; bar.style.transition = 'transform ' + ms + 'ms linear'; bar.style.transform = 'scaleX(1)';
+  t = setTimeout(end, ms);
+}
+
 const mk = o => Object.assign({ id: ++uid, rot: 0, thumb: '', w: 0, h: 0, bad: false }, o);
 
 /* ================= นำเข้าไฟล์ ================= */
@@ -559,7 +646,7 @@ function applyS(){
   const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.title = c;
   b.onclick = () => { S.bg = c; $('sbg').value = c; applyS(); }; $('sws').appendChild(b);
 });
-$('setb').onclick = $('osetb').onclick = () => { $('sttl').value = S.title; $('sbg').value = S.bg || '#f1eee8'; $('setm').hidden = false; };
+$('setb').onclick = $('osetb').onclick = () => { renderSp(); $('sttl').value = S.title; $('sbg').value = S.bg || '#f1eee8'; $('setm').hidden = false; };
 $('setclose').onclick = () => { $('setm').hidden = true; };
 $('sttl').oninput = e => { S.title = e.target.value; applyS(); };
 $('sbg').oninput = e => { S.bg = e.target.value; applyS(); };
@@ -575,6 +662,46 @@ $('slfile').onchange = async e => {
     S.logo = c.toDataURL('image/png'); applyS();
   } catch (err) { alert('อ่านรูปโลโก้ไม่ได้'); }
 };
+
+/* ================= splash ================= */
+function spOut(){
+  const c = Object.assign({}, S.sp, { logos: S.sp.logos.slice() });
+  if (!c.title && !c.sub && !c.logos.length) c.title = (S.title || '').trim();
+  return c;
+}
+function renderSp(){
+  const c = S.sp;
+  $('spon').checked = c.on; $('spbox').hidden = !c.on;
+  $('sptitle').value = c.title; $('spsub').value = c.sub; $('spnote').value = c.note;
+  $('spbg').value = c.bg || '#fdfdfb'; $('spms').value = String(c.ms);
+  const l = $('splist'); l.innerHTML = '';
+  c.logos.forEach((u, i) => {
+    const w = document.createElement('span'), im = new Image(), x = document.createElement('button');
+    w.className = 'row'; im.src = u; im.alt = '';
+    im.style.cssText = 'height:34px;width:auto;background:#fff;border:1px solid var(--bd);border-radius:4px';
+    x.textContent = '✕'; x.setAttribute('aria-label', 'เอาโลโก้ออก'); x.onclick = () => { c.logos.splice(i, 1); renderSp(); };
+    w.append(im, x); l.appendChild(w);
+  });
+  $('spadd').disabled = c.logos.length >= 4;
+}
+$('spon').onchange = e => { S.sp.on = e.target.checked; renderSp(); };
+[['sptitle', 'title'], ['spsub', 'sub'], ['spnote', 'note'], ['spbg', 'bg']].forEach(([id, k]) => { $(id).oninput = e => { S.sp[k] = e.target.value; }; });
+$('spms').onchange = e => { S.sp.ms = +e.target.value; };
+$('spadd').onclick = () => $('spfile').click();
+$('spfile').onchange = async e => {
+  const fs = [...e.target.files]; e.target.value = '';
+  for (const f of fs) {
+    if (S.sp.logos.length >= 4) break;
+    try {
+      const b = await createImageBitmap(f), k = Math.min(1, 240 / b.height, 600 / b.width), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
+      c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close();
+      S.sp.logos.push(c.toDataURL('image/png'));
+    } catch (err) { alert('อ่านรูปโลโก้ไม่ได้: ' + f.name); }
+  }
+  renderSp();
+};
+$('sppre').onclick = () => showSplash(spOut());
 
 /* ================= สร้างหนังสือ ================= */
 function fit(){
@@ -805,7 +932,7 @@ $('reset').onclick = () => {
   }
   clearTimeout(rt); rt = 0; resetLabel();
   gen++; closeOv(); teardown();
-  pages.forEach(e => e.thumb && URL.revokeObjectURL(e.thumb)); pages = []; book = []; S = { title: '', bg: '', logo: '' }; applyS();
+  pages.forEach(e => e.thumb && URL.revokeObjectURL(e.thumb)); pages = []; book = []; S = newS(); applyS();
   $('load').style.width = '0'; $('ctl').hidden = true;
   ['exp', 'reset', 'setb', 'reorg', 'org', 'expm', 'setm'].forEach(id => { $(id).hidden = true; });
   $('drop').hidden = false;
@@ -867,7 +994,7 @@ $('expgo').onclick = async () => {
         parts.push(JSON.stringify(await toDataUrl(await blobOf(i, w, q))) + ',');
       }
       const [a, b] = document.getElementById('tpl').textContent.replace(/<\\\/script>/g, '<' + '/script>').split('%%DATA%%');
-      const meta = 'title:' + safe(title) + ',ratio:' + R + ',bg:' + safe(S.bg || '') + ',logo:' + safe(S.logo || '') + ',texts:' + safe(book.map(e => e.text || ''));
+      const meta = 'title:' + safe(title) + ',ratio:' + R + ',bg:' + safe(S.bg || '') + ',logo:' + safe(S.logo || '') + ',splash:' + safe(S.sp.on ? spOut() : null) + ',texts:' + safe(book.map(e => e.text || ''));
       blob = new Blob([a.replace('%%META%%', () => meta), ...parts, b], { type: 'text/html' });
     }
     $('expbar').style.width = '100%';
