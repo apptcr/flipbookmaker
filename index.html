@@ -145,6 +145,15 @@ input[type=color]{width:36px;height:30px;padding:0;border:1px solid var(--bd);bo
         <input id="sptitle" type="text" placeholder="หัวข้อใหญ่" maxlength="80">
         <input id="spsub" type="text" placeholder="ข้อความรอง" maxlength="120">
         <input id="spnote" type="text" placeholder="ข้อความเล็กท้ายจอ (เช่น ชื่อบริษัท)" maxlength="120">
+        <div class="row">ฟอนต์
+          <select id="spfont">
+            <optgroup label="ในเครื่อง (ใช้ได้ออฟไลน์)"><option value="sans">Sans (มาตรฐาน)</option><option value="serif">Serif (มีหัว)</option><option value="mono">Monospace</option></optgroup>
+            <optgroup label="Google Fonts (ต้องออนไลน์)"><option value="sarabun">Sarabun</option><option value="prompt">Prompt</option><option value="kanit">Kanit</option><option value="mitr">Mitr</option><option value="notoserif">Noto Serif Thai</option><option value="playfair">Playfair Display</option></optgroup>
+            <optgroup label="ของคุณ"><option value="custom" id="spfontc" disabled>ยังไม่ได้อัปโหลด</option></optgroup>
+          </select>
+          <button id="spff">อัปโหลดฟอนต์</button><input id="spffile" type="file" accept=".woff2,.woff,.ttf,.otf,font/*" hidden>
+        </div>
+        <span class="ohint">Google Fonts จะโหลดตอนเปิดหนังสือถ้ามีเน็ต ถ้าไม่มีจะใช้ฟอนต์สำรอง ส่วนฟอนต์ที่อัปโหลดฝังไปในไฟล์ ใช้ได้ออฟไลน์</span>
         <div class="row">สีพื้น <input id="spbg" type="color" value="#fdfdfb" aria-label="สีพื้น splash">
           ระยะเวลา <select id="spms"><option value="2000">2 วินาที</option><option value="3000">3 วินาที</option><option value="5000">5 วินาที</option><option value="8000">8 วินาที</option></select></div>
         <div class="row" id="splist"></div>
@@ -273,9 +282,31 @@ function showSplash(c, done){
       + '@media (prefers-reduced-motion:reduce){.spl>*{animation:none!important}.spl{transition:none}}';
     document.head.appendChild(st);
   }
+  const F = {
+    sans: ['system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif'],
+    serif: ['Georgia,"Times New Roman","Noto Serif Thai",serif'],
+    mono: ['ui-monospace,Menlo,Consolas,monospace'],
+    sarabun: ['"Sarabun",system-ui,sans-serif', 'Sarabun:wght@400;600'],
+    prompt: ['"Prompt",system-ui,sans-serif', 'Prompt:wght@400;600'],
+    kanit: ['"Kanit",system-ui,sans-serif', 'Kanit:wght@400;600'],
+    mitr: ['"Mitr",system-ui,sans-serif', 'Mitr:wght@400;600'],
+    notoserif: ['"Noto Serif Thai",Georgia,serif', 'Noto+Serif+Thai:wght@400;600'],
+    playfair: ['"Playfair Display","Noto Serif Thai",Georgia,serif', 'Playfair+Display:wght@400;600']
+  };
+  let fam = (F[c.font] || F.sans)[0];
+  if (c.font === 'custom' && c.fontData) {
+    let fs = document.getElementById('spl-font');
+    if (!fs) { fs = document.createElement('style'); fs.id = 'spl-font'; document.head.appendChild(fs); }
+    fs.textContent = '@font-face{font-family:"SplCustom";src:url("' + c.fontData + '")}';
+    fam = '"SplCustom",' + F.sans[0];
+  } else if (F[c.font] && F[c.font][1] && !document.getElementById('spl-g-' + c.font)) {
+    const lk = document.createElement('link'); lk.id = 'spl-g-' + c.font; lk.rel = 'stylesheet';
+    lk.href = 'https://fonts.googleapis.com/css2?family=' + F[c.font][1] + '&display=swap';
+    document.head.appendChild(lk);
+  }
   const bg = /^#[0-9a-f]{6}$/i.test(c.bg || '') ? c.bg : '#fdfdfb';
   const v = parseInt(bg.slice(1), 16), lum = (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
-  const d = document.createElement('div'); d.className = 'spl'; d.style.background = bg; d.style.color = lum > 0.55 ? '#231f20' : '#f5f2ec';
+  const d = document.createElement('div'); d.className = 'spl'; d.style.background = bg; d.style.fontFamily = fam; d.style.color = lum > 0.55 ? '#231f20' : '#f5f2ec';
   d.setAttribute('role', 'status');
   const add = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt) n.textContent = txt; d.appendChild(n); return n; };
   if (c.logos && c.logos.length) { const row = add('div', 'spl-logos'); c.logos.forEach(u => { const im = new Image(); im.alt = ''; im.src = u; row.appendChild(im); }); }
@@ -464,7 +495,7 @@ const toBlobP = (c, t, q) => new Promise(r => c.toBlob(r, t, q));
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 let pages = [], book = [], flip = null, imgs = [], state = [], chain = Promise.resolve();
 let done = 0, cur = 0, gen = 0, R = 0.707, uid = 0, idxP = Promise.resolve(), idxDone = true, busy = false, dragI = -1;
-const newS = () => ({ title: '', bg: '', logo: '', sp: { on: false, title: '', sub: '', note: '', bg: '', ms: 3000, logos: [] } });
+const newS = () => ({ title: '', bg: '', logo: '', sp: { on: false, title: '', sub: '', note: '', bg: '', ms: 3000, font: 'sans', fontData: '', fontName: '', logos: [] } });
 let S = newS();
 function showSplash(c, done){
   if (!document.getElementById('spl-css')) {
@@ -482,9 +513,31 @@ function showSplash(c, done){
       + '@media (prefers-reduced-motion:reduce){.spl>*{animation:none!important}.spl{transition:none}}';
     document.head.appendChild(st);
   }
+  const F = {
+    sans: ['system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif'],
+    serif: ['Georgia,"Times New Roman","Noto Serif Thai",serif'],
+    mono: ['ui-monospace,Menlo,Consolas,monospace'],
+    sarabun: ['"Sarabun",system-ui,sans-serif', 'Sarabun:wght@400;600'],
+    prompt: ['"Prompt",system-ui,sans-serif', 'Prompt:wght@400;600'],
+    kanit: ['"Kanit",system-ui,sans-serif', 'Kanit:wght@400;600'],
+    mitr: ['"Mitr",system-ui,sans-serif', 'Mitr:wght@400;600'],
+    notoserif: ['"Noto Serif Thai",Georgia,serif', 'Noto+Serif+Thai:wght@400;600'],
+    playfair: ['"Playfair Display","Noto Serif Thai",Georgia,serif', 'Playfair+Display:wght@400;600']
+  };
+  let fam = (F[c.font] || F.sans)[0];
+  if (c.font === 'custom' && c.fontData) {
+    let fs = document.getElementById('spl-font');
+    if (!fs) { fs = document.createElement('style'); fs.id = 'spl-font'; document.head.appendChild(fs); }
+    fs.textContent = '@font-face{font-family:"SplCustom";src:url("' + c.fontData + '")}';
+    fam = '"SplCustom",' + F.sans[0];
+  } else if (F[c.font] && F[c.font][1] && !document.getElementById('spl-g-' + c.font)) {
+    const lk = document.createElement('link'); lk.id = 'spl-g-' + c.font; lk.rel = 'stylesheet';
+    lk.href = 'https://fonts.googleapis.com/css2?family=' + F[c.font][1] + '&display=swap';
+    document.head.appendChild(lk);
+  }
   const bg = /^#[0-9a-f]{6}$/i.test(c.bg || '') ? c.bg : '#fdfdfb';
   const v = parseInt(bg.slice(1), 16), lum = (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
-  const d = document.createElement('div'); d.className = 'spl'; d.style.background = bg; d.style.color = lum > 0.55 ? '#231f20' : '#f5f2ec';
+  const d = document.createElement('div'); d.className = 'spl'; d.style.background = bg; d.style.fontFamily = fam; d.style.color = lum > 0.55 ? '#231f20' : '#f5f2ec';
   d.setAttribute('role', 'status');
   const add = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt) n.textContent = txt; d.appendChild(n); return n; };
   if (c.logos && c.logos.length) { const row = add('div', 'spl-logos'); c.logos.forEach(u => { const im = new Image(); im.alt = ''; im.src = u; row.appendChild(im); }); }
@@ -674,6 +727,8 @@ function renderSp(){
   $('spon').checked = c.on; $('spbox').hidden = !c.on;
   $('sptitle').value = c.title; $('spsub').value = c.sub; $('spnote').value = c.note;
   $('spbg').value = c.bg || '#fdfdfb'; $('spms').value = String(c.ms);
+  const fc = $('spfontc'); fc.disabled = !c.fontData; fc.textContent = c.fontData ? 'ฟอนต์ของคุณ: ' + c.fontName : 'ยังไม่ได้อัปโหลด';
+  $('spfont').value = c.font;
   const l = $('splist'); l.innerHTML = '';
   c.logos.forEach((u, i) => {
     const w = document.createElement('span'), im = new Image(), x = document.createElement('button');
@@ -687,6 +742,16 @@ function renderSp(){
 $('spon').onchange = e => { S.sp.on = e.target.checked; renderSp(); };
 [['sptitle', 'title'], ['spsub', 'sub'], ['spnote', 'note'], ['spbg', 'bg']].forEach(([id, k]) => { $(id).oninput = e => { S.sp[k] = e.target.value; }; });
 $('spms').onchange = e => { S.sp.ms = +e.target.value; };
+$('spfont').onchange = e => { S.sp.font = e.target.value; };
+$('spff').onclick = () => $('spffile').click();
+$('spffile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 2 * 1048576) { alert('ไฟล์ฟอนต์ใหญ่เกิน 2 MB'); return; }
+  try {
+    await new FontFace('chk', await f.arrayBuffer()).load();
+    S.sp.fontData = await toDataUrl(f); S.sp.fontName = f.name.replace(/\.[^.]+$/, ''); S.sp.font = 'custom'; renderSp();
+  } catch (err) { alert('อ่านไฟล์ฟอนต์ไม่ได้ (ใช้ .woff2 .woff .ttf หรือ .otf)'); }
+};
 $('spadd').onclick = () => $('spfile').click();
 $('spfile').onchange = async e => {
   const fs = [...e.target.files]; e.target.value = '';
