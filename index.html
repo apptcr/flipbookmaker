@@ -145,8 +145,12 @@ input[type=color]{width:36px;height:30px;padding:0;border:1px solid var(--bd);bo
 
 <div id="expm" hidden>
   <div class="oc" style="max-width:480px">
-    <div class="oh"><h2>ส่งออกเป็นไฟล์หนังสือ</h2><button id="expclose" aria-label="ปิด">✕</button></div>
-    <p class="ohint">ได้ไฟล์ .html ไฟล์เดียว ดับเบิลคลิกเปิดในเบราว์เซอร์ได้ทุกเครื่อง ไม่ต้องต่อเน็ต ข้างในมีหน้าพลิก รูปย่อ ค้นหาข้อความ แว่นขยาย และลูกกลิ้งครบเหมือนในเว็บนี้ พร้อมชื่อ สี และโลโก้ที่ตั้งไว้</p>
+    <div class="oh"><h2>ส่งออกหนังสือ</h2><button id="expclose" aria-label="ปิด">✕</button></div>
+    <label class="ohint">รูปแบบไฟล์&nbsp;
+      <select id="expf"><option value="html">หนังสือพลิกได้ (.html)</option><option value="pdf">เอกสาร PDF (.pdf)</option></select>
+    </label>
+    <p class="ohint"><b>PDF:</b> ได้หน้าตามลำดับ การหมุน และหน้าว่างที่จัดไว้ แต่ละหน้าเป็นภาพ จึงค้นหาหรือคัดลอกข้อความไม่ได้ และไม่รวมสีพื้นหลังกับโลโก้</p>
+    <p class="ohint"><b>HTML:</b> ได้ไฟล์ .html ไฟล์เดียว ดับเบิลคลิกเปิดในเบราว์เซอร์ได้ทุกเครื่อง ไม่ต้องต่อเน็ต ข้างในมีหน้าพลิก รูปย่อ ค้นหาข้อความ แว่นขยาย และลูกกลิ้งครบเหมือนในเว็บนี้ พร้อมชื่อ สี และโลโก้ที่ตั้งไว้</p>
     <label class="ohint">คุณภาพภาพ&nbsp;
       <select id="expq"><option value="s">ประหยัด (ไฟล์เล็ก)</option><option value="m" selected>สมดุล (แนะนำ)</option><option value="h">คมชัดสูงสุด (ไฟล์ใหญ่)</option></select>
     </label>
@@ -809,6 +813,34 @@ $('reset').onclick = () => {
 
 /* ================= ส่งออกเป็นไฟล์ HTML เดี่ยว (ใช้ออฟไลน์ได้) ================= */
 const PRESETS = { s: [1000, 0.8], m: [1600, 0.85], h: [2400, 0.9] };
+async function makePdf(n, w, q, title, step){
+  const enc = new TextEncoder(), parts = [], off = []; let len = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b instanceof Blob ? b.size : b.length; };
+  const open = id => { off[id] = len; add(id + ' 0 obj\n'); };
+  const obj = (id, body) => { open(id); add(body + '\nendobj\n'); };
+  add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  const PH = 842, PW = +(PH * R).toFixed(2), kids = [];
+  for (let i = 0; i < n; i++) {
+    step(i);
+    const jpg = await blobOf(i, w, q), bm = await createImageBitmap(jpg), id = 4 + i * 3;
+    const cmd = 'q ' + PW + ' 0 0 ' + PH + ' 0 0 cm /Im Do Q';
+    kids.push(id + ' 0 R');
+    obj(id, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /XObject << /Im ' + (id + 2) + ' 0 R >> >> /Contents ' + (id + 1) + ' 0 R >>');
+    obj(id + 1, '<< /Length ' + cmd.length + ' >>\nstream\n' + cmd + '\nendstream');
+    open(id + 2);
+    add('<< /Type /XObject /Subtype /Image /Width ' + bm.width + ' /Height ' + bm.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.size + ' >>\nstream\n');
+    add(jpg); add('\nendstream\nendobj\n'); bm.close();
+  }
+  const hex = Array.from({ length: title.length }, (_, i) => title.charCodeAt(i).toString(16).padStart(4, '0')).join('');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>');
+  obj(3, '<< /Title <FEFF' + hex + '> >>');
+  const total = 4 + n * 3, xref = len;
+  add('xref\n0 ' + total + '\n0000000000 65535 f \n');
+  for (let id = 1; id < total; id++) add(String(off[id]).padStart(10, '0') + ' 00000 n \n');
+  add('trailer\n<< /Size ' + total + ' /Root 1 0 R /Info 3 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  return new Blob(parts, { type: 'application/pdf' });
+}
 $('exp').onclick = () => { $('expm').hidden = false; $('expst').textContent = ''; $('expbar').style.width = '0'; $('expgo').disabled = false; };
 $('expclose').onclick = () => { if (!busy) $('expm').hidden = true; };
 const toDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
@@ -819,19 +851,31 @@ $('expgo').onclick = async () => {
   const title = (S.title || 'Flipbook').trim();
   const safe = s => JSON.stringify(s).replace(/</g, '\\u003c');
   try {
-    st.textContent = 'กำลังอ่านข้อความเพื่อทำระบบค้นหา…'; await idxP;
-    const parts = [];
-    for (let i = 0; i < n; i++) {
+    const pdf = $('expf').value === 'pdf';
+    const step = i => {
       if (my !== gen) throw new Error('เปลี่ยนเล่มระหว่างส่งออก');
       st.textContent = 'กำลังเตรียมหน้า ' + (i + 1) + ' / ' + n;
       $('expbar').style.width = (i / n * 100) + '%';
-      parts.push(JSON.stringify(await toDataUrl(await blobOf(i, w, q))) + ',');
+    };
+    let blob;
+    if (pdf) blob = await makePdf(n, w, q, title, step);
+    else {
+      st.textContent = 'กำลังอ่านข้อความเพื่อทำระบบค้นหา…'; await idxP;
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        step(i);
+        parts.push(JSON.stringify(await toDataUrl(await blobOf(i, w, q))) + ',');
+      }
+      const [a, b] = document.getElementById('tpl').textContent.replace(/<\\\/script>/g, '<' + '/script>').split('%%DATA%%');
+      const meta = 'title:' + safe(title) + ',ratio:' + R + ',bg:' + safe(S.bg || '') + ',logo:' + safe(S.logo || '') + ',texts:' + safe(book.map(e => e.text || ''));
+      blob = new Blob([a.replace('%%META%%', () => meta), ...parts, b], { type: 'text/html' });
     }
     $('expbar').style.width = '100%';
-    const [a, b] = document.getElementById('tpl').textContent.replace(/<\\\/script>/g, '<' + '/script>').split('%%DATA%%');
-    const meta = 'title:' + safe(title) + ',ratio:' + R + ',bg:' + safe(S.bg || '') + ',logo:' + safe(S.logo || '') + ',texts:' + safe(book.map(e => e.text || ''));
-    const blob = new Blob([a.replace('%%META%%', () => meta), ...parts, b], { type: 'text/html' });
-    const mb = (blob.size / 1048576).toFixed(1), fn = title.replace(/[^\w\u0E00-\u0E7F.-]+/g, '_') + '.html';
+    const mb = (blob.size / 1048576).toFixed(1), fn = (() => {
+      let s = title.replace(/[^\w\u0E00-\u0E7F.-]+/g, '_'); const enc = new TextEncoder();
+      while (enc.encode(s).length > 150) s = s.slice(0, -1);   // ตัวไทย 3 ไบต์/ตัว กันชื่อยาวจนนามสกุลถูกตัด
+      return (s || 'flipbook') + (pdf ? '.pdf' : '.html');
+    })();
     const dl = window.claude && await claude.use('downloads');
     if (!dl) {
       const a2 = document.createElement('a');
